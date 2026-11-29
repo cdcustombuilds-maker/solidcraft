@@ -3046,3 +3046,30 @@ fn circular_readback_pieces_never_claim_the_other_authored_half() {
         }
     }
 }
+
+/// The ends of a bend band are slightly inset along the edge shared with the
+/// flange. The boolean can weld each pair into one vertex with its own tolerance.
+#[test]
+fn a_flat_band_unites_with_a_longer_flange_at_tolerant_vertices() {
+    let inset = 0.000018;
+    let flange = Region2 {
+        outer: Loop2::polygon(&[v(0.0, 5.0), v(100.0, 5.0), v(100.2, 25.0), v(-0.2, 25.0)]),
+        holes: vec![],
+    };
+    let band = rectangle(v(inset, 0.0), v(100.0 - inset, 5.0));
+    let expected = area(&flange) + area(&band);
+    for (a, b) in [(&flange, &band), (&band, &flange)] {
+        let out = planar_regions_boolean(
+            std::slice::from_ref(a),
+            std::slice::from_ref(b),
+            BooleanOp::Union,
+            1e-7,
+        )
+        .unwrap();
+        assert_eq!(out.len(), 1);
+        assert!(closed(&out[0].outer, 1e-9), "{:?}", out[0].outer);
+        assert!(out[0].holes.is_empty());
+        // Welding the endpoint pairs can change at most two narrow wedges.
+        assert!((area(&out[0]) - expected).abs() < 2.0 * 25.0 * inset);
+    }
+}
